@@ -15,9 +15,17 @@
     return Math.max(0, Math.min(25, score));
   }
 
-  function daysSince(value) {
+  /* "今天"来自 data.meta.asOf（演示数据的基准日），未提供时用真实当前日期。
+     与 app.js syncToday 保持同一规则；禁止硬编码固定日期。 */
+  function todayFor(data) {
+    const value = data && data.meta && data.meta.asOf;
+    const parsed = value ? new Date(value + "T00:00:00+08:00") : new Date();
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  }
+
+  function daysSince(value, today) {
     if (!value) return null;
-    return Math.floor((new Date("2026-09-23T00:00:00+08:00") - new Date(value + "T00:00:00+08:00")) / 86400000);
+    return Math.floor((today - new Date(value + "T00:00:00+08:00")) / 86400000);
   }
 
   function assessClaim(claim, data) {
@@ -31,7 +39,8 @@
     const tierOne = new Set(supporting.filter((item) => item.source.sourceType === "GOVERNMENT").map((item) => item.source.id));
     const authority = Math.round(supporting.reduce((sum, item) => sum + authorityScore(item.source, claim.claimType), 0) / supporting.length);
     const independence = Math.min(20, independent.size * 10);
-    const ages = supporting.map((item) => daysSince(item.source.lastVerified || item.source.publishedDate)).filter((age) => age !== null);
+    const today = todayFor(data);
+    const ages = supporting.map((item) => daysSince(item.source.lastVerified || item.source.publishedDate, today)).filter((age) => age !== null);
     const recency = ages.length && Math.max(...ages) <= 180 ? 20 : ages.length && Math.max(...ages) <= 365 ? 12 : 4;
     const directness = Math.round(supporting.reduce((sum, item) => sum + Math.max(0, Math.min(5, item.directness || 0)), 0) / supporting.length * 4);
     const coverage = Math.round(supporting.reduce((sum, item) => sum + Math.max(0, Math.min(5, item.coverage || 0)), 0) / supporting.length * 3);

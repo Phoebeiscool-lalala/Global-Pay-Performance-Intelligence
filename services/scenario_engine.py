@@ -4,26 +4,43 @@ from __future__ import annotations
 
 from models import OperationalRequirement, ScenarioContext
 
+# Country-pinned evidence: only link a claim when it was actually researched for
+# that country; missing evidence stays INSUFFICIENT — never reuse another market's
+# claim. Generic operational claims live in _GENERIC_CLAIMS.
+_GENERIC_CLAIMS = {"req-outsourcing": ("claim-outsourcing-model",)}
+_COUNTRY_CLAIMS = {
+    "JP": {
+        "req-payroll": ("claim-jp-payroll-control",),
+        "req-statutory": ("claim-jp-statutory-control",),
+        "req-commission": ("claim-retail-commission-control",),
+        "req-offcycle": ("claim-jp-offcycle-control",),
+    },
+}
+
+
+def claim_ids_for(country: str, requirement_id: str) -> tuple[str, ...]:
+    return _COUNTRY_CLAIMS.get(country, {}).get(requirement_id, _GENERIC_CLAIMS.get(requirement_id, ()))
+
 
 def build_requirements(context: ScenarioContext) -> list[OperationalRequirement]:
     requirements = [
         OperationalRequirement("req-payroll", f"{context.country} payroll processing", "Payroll Processing",
                                f"{context.payroll_frequency} payroll for {context.employee_count} employees.",
-                               ("claim-jp-payroll-control",), "CRITICAL"),
+                               claim_ids_for(context.country, "req-payroll"), "CRITICAL"),
         OperationalRequirement("req-statutory", "Local statutory reporting", "Statutory Reporting",
                                "Local payroll reporting and filing controls must be evidenced.",
-                               ("claim-jp-statutory-control",), "CRITICAL"),
+                               claim_ids_for(context.country, "req-statutory"), "CRITICAL"),
     ]
     if context.commission_required:
         requirements.append(OperationalRequirement(
             "req-commission", "Retail commission calculation", "Commission Management",
             "Commission inputs, exceptions and monthly cut-off must be supported.",
-            ("claim-retail-commission-control",), "CRITICAL"))
+            claim_ids_for(context.country, "req-commission"), "CRITICAL"))
     if context.outsourcing_preference.casefold() in {"preferred", "required"}:
         requirements.append(OperationalRequirement(
             "req-outsourcing", "Payroll outsourcing", "Payroll Outsourcing",
             "The operating model prefers an accountable external delivery layer.",
-            ("claim-outsourcing-model",), "IMPORTANT"))
+            claim_ids_for(context.country, "req-outsourcing"), "IMPORTANT"))
     if context.local_hr_capacity <= 2:
         requirements.extend([
             OperationalRequirement("req-local-team", "Local service team", "Local Team",
@@ -39,7 +56,7 @@ def build_requirements(context: ScenarioContext) -> list[OperationalRequirement]
         requirements.append(OperationalRequirement(
             "req-offcycle", "Controlled off-cycle payroll", "Off-cycle Payroll",
             "High compliance complexity requires an evidenced exception and off-cycle process.",
-            ("claim-jp-offcycle-control",), "CRITICAL"))
+            claim_ids_for(context.country, "req-offcycle"), "CRITICAL"))
     return requirements
 
 

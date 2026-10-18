@@ -32,7 +32,7 @@ const CAPABILITIES = [
   "Payroll Processing", "Payroll Outsourcing", "Tax", "Statutory Reporting",
   "Compensation Consulting", "Salary Benchmark", "Incentive Design",
   "Performance Management", "Commission Management", "API Integration",
-  "Local Team", "Managed Service",
+  "Local Team", "Managed Service", "Off-cycle Payroll",
 ];
 
 const STATUS_LABEL = {
@@ -283,6 +283,7 @@ async function loadV2Data() {
     const response = await fetch("data/v2-demo.json", { cache: "no-store" });
     if (!response.ok) throw new Error(`V2 data HTTP ${response.status}`);
     V2_DATA = await response.json();
+    syncToday();
   } catch (error) {
     console.error("V2 data could not be loaded", error);
     V2_DATA = { meta: { disclaimer: "V2 数据加载失败。" }, sources: [], claims: [], practices: [], regulations: [], vendors: [] };
@@ -329,7 +330,16 @@ function openEvidenceDrawer(claimIds, title = "Why we believe this") {
 
 /* ---------------- 评分逻辑（移植自 server.py confidence_for） ---------------- */
 
-const TODAY = new Date("2026-09-23T00:00:00+08:00");
+/* "今天"取自演示数据的 meta.asOf，保持演示可复现；未加载时用真实当前日期。
+   禁止硬编码固定日期，否则时效性评分不会随时间衰减。 */
+let TODAY = new Date();
+
+function syncToday() {
+  const value = V2_DATA && V2_DATA.meta && V2_DATA.meta.asOf;
+  if (!value) return;
+  const parsed = new Date(value + "T00:00:00+08:00");
+  if (!Number.isNaN(parsed.getTime())) TODAY = parsed;
+}
 
 function daysSince(iso) {
   const d = new Date(iso + "T00:00:00+08:00");
@@ -862,7 +872,9 @@ function openRfi(name) {
 
 function showModal(title, bodyHtml) {
   const wrap = document.createElement("div");
-  wrap.className = "drawer open";
+  wrap.className = "drawer open modal";
+  wrap.setAttribute("role", "dialog");
+  wrap.setAttribute("aria-modal", "true");
   wrap.style.alignItems = "center";
   wrap.style.justifyContent = "center";
   wrap.innerHTML = `<div class="ask-hero card" style="max-width:640px;margin:16px;width:100%">
@@ -1142,6 +1154,7 @@ document.addEventListener("keydown", (e) => {
     document.getElementById("drawer").setAttribute("aria-hidden", "true");
     document.getElementById("sidebar").classList.remove("open");
     document.getElementById("backdrop").classList.remove("show");
+    document.querySelectorAll(".modal.open").forEach((el) => el.remove());
   }
 });
 

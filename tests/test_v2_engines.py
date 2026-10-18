@@ -37,12 +37,51 @@ class V2EngineTest(unittest.TestCase):
         self.assertIn("Commission Management", capabilities)
         self.assertIn("Off-cycle Payroll", capabilities)
         self.assertEqual(len(build_options(context, requirements)), 3)
+        source = Source("official", "Official", "GOVERNMENT", 5, True, True, False,
+                        "https://example.gov", last_verified="2026-09-20")
+        claims = {"claim-payroll": [EvidenceItem(
+            "e1", source, ClaimType.VENDOR_CAPABILITY, "supports", 5, 4)]}
         results = match_vendor(requirements, {
             "name": "Vendor A",
+            "capabilities": {"Payroll Processing": {"status": "CONFIRMED", "claimIds": ["claim-payroll"]}},
+        }, claims)
+        by_capability = {item.capability: item for item in results}
+        self.assertEqual(by_capability["Payroll Processing"].fit_status.value, "FIT")
+        self.assertTrue(by_capability["Payroll Processing"].evidence_status.value in {"VERIFIED", "SUPPORTED"})
+        self.assertEqual(by_capability["Statutory Reporting"].fit_status.value, "UNKNOWN")
+
+    def test_confirmed_without_claim_evidence_is_partial_fit(self):
+        """CONFIRMED alone must not produce FIT — evidence has to back it (mirrors JS engine)."""
+        context = ScenarioContext("JP", 300, "Retail", "Monthly", "Medium", True, 2,
+                                  "Preferred", "Local statutory + regional", "HRIS + Finance", "High")
+        results = match_vendor(build_requirements(context), {
+            "name": "Vendor B",
             "capabilities": {"Payroll Processing": {"status": "CONFIRMED"}},
         })
-        self.assertTrue(any(item.fit_status.value == "FIT" for item in results))
-        self.assertTrue(any(item.fit_status.value == "UNKNOWN" for item in results))
+        by_capability = {item.capability: item for item in results}
+        self.assertEqual(by_capability["Payroll Processing"].fit_status.value, "PARTIAL_FIT")
+
+    def test_partial_and_not_supported_statuses(self):
+        context = ScenarioContext("JP", 300, "Retail", "Monthly", "Medium", True, 2,
+                                  "Preferred", "Local statutory + regional", "HRIS + Finance", "High")
+        results = match_vendor(build_requirements(context), {
+            "name": "Vendor C",
+            "capabilities": {"Payroll Processing": {"status": "PARTIAL"},
+                             "Payroll Outsourcing": {"status": "NOT_SUPPORTED"}},
+        })
+        by_capability = {item.capability: item for item in results}
+        self.assertEqual(by_capability["Payroll Processing"].fit_status.value, "PARTIAL_FIT")
+        self.assertEqual(by_capability["Payroll Outsourcing"].fit_status.value, "GAP")
+
+    def test_non_jp_scenario_never_reuses_jp_claims(self):
+        context = ScenarioContext("KR", 300, "Retail", "Monthly", "Medium", True, 2,
+                                  "Preferred", "Local statutory + regional", "HRIS + Finance", "High")
+        for item in build_requirements(context):
+            if item.id == "req-outsourcing":
+                self.assertEqual(item.evidence_refs, ("claim-outsourcing-model",))
+            else:
+                self.assertEqual(item.evidence_refs, (),
+                                 f"{item.id} should carry no pinned claim for KR")
 
 
 if __name__ == "__main__":

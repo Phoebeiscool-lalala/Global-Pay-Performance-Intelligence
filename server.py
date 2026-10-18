@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sqlite3
+import traceback
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime, timezone
@@ -18,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from models import ScenarioContext
+from models import ClaimType, EvidenceItem, ScenarioContext, Source
 from services.scenario_engine import build_options, build_requirements
 from services.vendor_fit_engine import match_vendor
 
@@ -46,7 +47,7 @@ CAPABILITIES = [
     "Payroll Processing", "Payroll Outsourcing", "Tax", "Statutory Reporting",
     "Compensation Consulting", "Salary Benchmark", "Incentive Design",
     "Performance Management", "Commission Management", "API Integration",
-    "Local Team", "Managed Service",
+    "Local Team", "Managed Service", "Off-cycle Payroll",
 ]
 
 
@@ -375,6 +376,30 @@ def v2_demo_data() -> dict:
     return json.loads(V2_DATA_PATH.read_text(encoding="utf-8"))
 
 
+def v2_graph(data: dict) -> dict:
+    """Convert the V2 demo JSON evidence graph into assessable EvidenceItems."""
+    sources = {item["id"]: Source(
+        id=item["id"], name=item["name"], source_type=item["sourceType"],
+        authority_level=item["authorityLevel"], is_first_party=item["isFirstParty"],
+        is_independent=item["isIndependent"], commercial_interest=item["commercialInterest"],
+        url=item["url"], published_date=item.get("publishedDate"),
+        effective_date=item.get("effectiveDate"), last_verified=item.get("lastVerified"),
+    ) for item in data["sources"]}
+    claims: dict[str, list[EvidenceItem]] = {}
+    for claim in data["claims"]:
+        claim_type = ClaimType(claim["claimType"])
+        items = []
+        for evidence in claim.get("evidence", []):
+            source = sources.get(evidence["sourceId"])
+            if not source:
+                continue
+            items.append(EvidenceItem(evidence["sourceId"], source, claim_type, evidence["stance"],
+                                      evidence.get("directness", 0), evidence.get("coverage", 0),
+                                      evidence.get("excerpt", "")))
+        claims[claim["id"]] = items
+    return claims
+
+
 def japan_retail_demo() -> dict:
     data = v2_demo_data()
     context = ScenarioContext(
@@ -384,8 +409,10 @@ def japan_retail_demo() -> dict:
         integration_requirement="HRIS + Finance", compliance_complexity="High",
     )
     requirements = build_requirements(context)
+    claims_by_id = v2_graph(data)
     vendor_results = [
-        {"vendor": vendor["name"], "requirements": [asdict(item) for item in match_vendor(requirements, vendor)]}
+        {"vendor": vendor["name"],
+         "requirements": [asdict(item) for item in match_vendor(requirements, vendor, claims_by_id)]}
         for vendor in data["vendors"]
     ]
     return {
@@ -505,8 +532,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(content)
             self.send_json({"error": "Not found"}, 404)
-        except Exception as exc:
-            self.send_json({"error": str(exc)}, 500)
+        except Exception:
+            traceback.print_exc()
+            self.send_json({"error": "服务器内部错误，请查看服务端日志。"}, 500)
 
     def do_POST(self) -> None:
         origin = self.headers.get("Origin", "")
@@ -597,8 +625,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "Not found"}, 404)
         except (ValueError, KeyError, sqlite3.IntegrityError, json.JSONDecodeError) as exc:
             return self.send_json({"error": str(exc)}, 400)
-        except Exception as exc:
-            return self.send_json({"error": str(exc)}, 500)
+        except Exception:
+            traceback.print_exc()
+            return self.send_json({"error": "服务器内部错误，请查看服务端日志。"}, 500)
 
 
 def main() -> None:

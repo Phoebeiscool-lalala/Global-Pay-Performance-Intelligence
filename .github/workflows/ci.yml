@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Python unit tests
+        run: python -m unittest discover -s tests -v
+      - name: JavaScript syntax check
+        run: |
+          node --check app.js
+          for f in engines/*.js; do node --check "$f"; done
+          node --check scripts/build-static.mjs
+      - name: Build static site
+        run: node scripts/build-static.mjs

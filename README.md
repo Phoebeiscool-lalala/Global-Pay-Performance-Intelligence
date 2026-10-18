@@ -39,6 +39,8 @@ python -m unittest discover -s tests -v
 node --check app.js
 ```
 
+Push 到 GitHub 时 CI（`.github/workflows/ci.yml`）会自动运行以上检查、校验 `engines/*.js` 语法并构建静态站点。其中 `tests/test_v2_contract.py` 专门用于锁定前后端共享词表与证据链的一致性，防止两套实现再次漂移。
+
 ## Phase 2 已实现
 
 - Regional Intelligence：四市场矩阵、底层 Claim 状态、可信度、Common Practice、Market Difference 与 Evidence Gap。
@@ -65,10 +67,13 @@ styles.css            响应式界面与决策支持组件
 app.js                演示数据、证据逻辑和交互流程
 server.py             SQLite 数据模型、本地服务、Phase 1 API 与 Data Readiness Gate
 tests/test_phase2.py  Phase 2 schema、静态入口和护栏验证
+tests/test_v2_contract.py  前后端共享词表与证据链一致性验证（防漂移）
 models.py             V2 统一类型与状态枚举
 services/             Evidence、Scenario 与 Vendor Fit 后端服务
 data/v2-demo.json     前后端共享的 V2 演示数据
 engines/              静态网页使用的 Evidence、Scenario 与 Vendor Fit 引擎
+.github/workflows/    CI：单元测试、JS 语法检查与静态构建
+LICENSE               MIT
 ```
 
 ## 下一步生产化
