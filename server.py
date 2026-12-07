@@ -7,14 +7,13 @@ Bind only to loopback until those production controls exist.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sqlite3
-import traceback
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import date, datetime, timezone
-from http import HTTPStatus
+from datetime import UTC, date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -22,6 +21,9 @@ from urllib.parse import parse_qs, urlparse
 from models import ClaimType, EvidenceItem, ScenarioContext, Source
 from services.scenario_engine import build_options, build_requirements
 from services.vendor_fit_engine import match_vendor
+
+logger = logging.getLogger("gpi")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("GPI_DB_PATH", ROOT / "intelligence.sqlite3"))
@@ -342,7 +344,7 @@ def overview(connection: sqlite3.Connection) -> dict:
         "review": sum(p["status"] in ("Insufficient evidence", "Needs review", "Conflicting") for p in practices),
         "sources": connection.execute("SELECT COUNT(*) FROM evidence").fetchone()[0],
         "vendors": connection.execute("SELECT COUNT(*) FROM vendors").fetchone()[0],
-        "refreshed": datetime.now(timezone.utc).date().isoformat(),
+        "refreshed": datetime.now(UTC).date().isoformat(),
     }
 
 
@@ -533,7 +535,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.wfile.write(content)
             self.send_json({"error": "Not found"}, 404)
         except Exception:
-            traceback.print_exc()
+            logger.exception("Unhandled error in GET %s", self.path)
             self.send_json({"error": "服务器内部错误，请查看服务端日志。"}, 500)
 
     def do_POST(self) -> None:
@@ -563,9 +565,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not name or len(excerpt) < 15:
                         raise ValueError("请填写来源名称及至少 15 字的原文摘录")
                     published = str(payload.get("published_on", "")).strip() or None
-                    if published:
-                        if date.fromisoformat(published) > date.today():
-                            raise ValueError("发布日期不能晚于今天")
+                    if published and date.fromisoformat(published) > date.today():
+                        raise ValueError("发布日期不能晚于今天")
                     connection.execute("""INSERT INTO evidence(practice_id,source_name,url,domain,tier,stance,
                         excerpt,published_on,checked_on,population) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                         (practice_id, name, url, domain, tier, stance, excerpt, published,
@@ -626,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, sqlite3.IntegrityError, json.JSONDecodeError) as exc:
             return self.send_json({"error": str(exc)}, 400)
         except Exception:
-            traceback.print_exc()
+            logger.exception("Unhandled error in POST %s", self.path)
             return self.send_json({"error": "服务器内部错误，请查看服务端日志。"}, 500)
 
 
@@ -634,7 +635,7 @@ def main() -> None:
     initialize()
     port = int(os.environ.get("PORT", "8765"))
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Global Pay Intelligence: http://127.0.0.1:{port}", flush=True)
+    logger.info("Global Pay Intelligence: http://127.0.0.1:%s", port)
     server.serve_forever()
 
 

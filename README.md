@@ -24,7 +24,7 @@ V2 演示数据用于验证产品与技术链路，并非实际日本法规、�
 
 ## 本地运行
 
-需要 Python 3.10+，无第三方依赖：
+需要 Python 3.11+（使用 `StrEnum`），无第三方依赖：
 
 ```powershell
 python server.py

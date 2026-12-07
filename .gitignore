@@ -4,4 +4,15 @@ __pycache__/
 .env
 .test-data/
 dist/
+.venv/
+.ruff_cache/
+uv.lock
 
+
+# AI agent artifacts
+.omo/
+.openai/
+
+# OS
+.DS_Store
+Thumbs.db
