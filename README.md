@@ -65,7 +65,8 @@ Push 到 GitHub 时 CI（`.github/workflows/ci.yml`）会自动运行以上检�
 index.html            Phase 1 + Phase 2 工作台页面
 styles.css            响应式界面与决策支持组件
 app.js                演示数据、证据逻辑和交互流程
-server.py             SQLite 数据模型、本地服务、Phase 1 API 与 Data Readiness Gate
+server.py             本地 HTTP 服务、Phase 1 API 与 Data Readiness Gate
+database.py           SQLite 数据模型、schema、种子数据与连接管理
 tests/test_phase2.py  Phase 2 schema、静态入口和护栏验证
 tests/test_v2_contract.py  前后端共享词表与证据链一致性验证（防漂移）
 models.py             V2 统一类型与状态枚举
