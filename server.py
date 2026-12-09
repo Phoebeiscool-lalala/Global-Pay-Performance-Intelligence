@@ -55,9 +55,12 @@ CAPABILITIES = [
 
 @contextmanager
 def db():
-    connection = sqlite3.connect(DB_PATH)
+    # A 10s busy timeout plus WAL mode keeps the threaded dev server from
+    # failing with "database is locked" on concurrent reads/writes.
+    connection = sqlite3.connect(DB_PATH, timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys=ON")
+    connection.execute("PRAGMA busy_timeout=10000")
     try:
         with connection:
             yield connection
@@ -68,6 +71,8 @@ def db():
 def initialize() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with db() as connection:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
         connection.executescript("""
         CREATE TABLE IF NOT EXISTS markets (
             code TEXT PRIMARY KEY, name_zh TEXT NOT NULL, name_en TEXT NOT NULL
@@ -444,6 +449,20 @@ def validate_url(value: str) -> tuple[str, str]:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "GPIDecisionPrototype/0.2"
+
+    def end_headers(self) -> None:
+        # Defence-in-depth for the local UI: no framing, no MIME sniffing,
+        # no third-party scripts/fonts, and no inline script execution.
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        )
+        super().end_headers()
 
     def send_json(self, value: object, status: int = 200) -> None:
         body = json.dumps(value, ensure_ascii=False).encode("utf-8")
